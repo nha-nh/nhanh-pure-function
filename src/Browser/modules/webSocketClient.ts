@@ -33,7 +33,7 @@ export class _Browser_WebSocketClient {
   /** WebSocket地址 */
   url?: string;
   /** WebSocket实例 */
-  private socket?: WebSocket;
+  socket?: WebSocket;
   /** 连接回调 */
   onopen?: (ev: Event) => any;
   /** 接收消息回调 */
