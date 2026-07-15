@@ -294,6 +294,38 @@ export class _File_ChunkUploader<TResult = unknown> {
     return this.records.map(({ result: _result, ...item }) => ({ ...item }));
   }
 
+  /**
+   * 启动一次分片上传任务。
+   *
+   * @param file 需要上传的原始文件或二进制对象。
+   * @param handler 负责上传单个分片的异步处理函数。
+   * @param options 已完成分片等本次上传配置。
+   * @returns 按分片索引排序的上传结果。
+   */
+  upload(
+    file: Blob | File,
+    handler: ChunkUploadHandler<TResult>,
+    options: ChunkUploadOptions<TResult> = {},
+  ): Promise<TResult[]> {
+    if (this._state !== "idle") {
+      return Promise.reject(new Error("当前实例已有上传任务，请先 reset"));
+    }
+
+    const records = this.createRecords(file);
+    try {
+      this.applyCompleted(records, options.completedChunks ?? []);
+    } catch (error) {
+      return Promise.reject(error);
+    }
+
+    this._file = file;
+    this.handler = handler;
+    this.records = records;
+    return this.startRun(
+      records.filter((item) => item.status === "pending"),
+    );
+  }
+
   private emit(): void {
     if (!this.onChange) return;
 
@@ -362,5 +394,160 @@ export class _File_ChunkUploader<TResult = unknown> {
       record.uploadedBytes = record.size;
       record.result = item.result;
     }
+  }
+
+  private startRun(queue: ChunkRecord<TResult>[]): Promise<TResult[]> {
+    this.controller = new AbortController();
+    const generation = ++this.generation;
+    this._state = "uploading";
+    this.emit();
+
+    return new Promise<TResult[]>((resolve, reject) => {
+      this.rejectCurrent = reject;
+      const workerCount = Math.min(
+        this.concurrency,
+        Math.max(queue.length, 1),
+      );
+      const workers = Array.from({ length: workerCount }, () =>
+        this.runWorker(queue, generation),
+      );
+
+      void Promise.all(workers).then(() => {
+        // 新一代任务负责自己的结算，旧 worker 不得覆盖其状态。
+        if (generation !== this.generation) return;
+
+        this.rejectCurrent = undefined;
+        const chunks = this.chunks;
+        const failed = chunks.filter((item) => item.status === "failed");
+        if (failed.length > 0) {
+          this._state = "failed";
+          this.emit();
+          reject(
+            new ChunkUploadError(
+              failed,
+              chunks.filter((item) => item.status === "completed"),
+            ),
+          );
+          return;
+        }
+
+        this._state = "completed";
+        this.emit();
+        resolve(this.records.map((item) => item.result as TResult));
+      });
+    });
+  }
+
+  private async runWorker(
+    queue: ChunkRecord<TResult>[],
+    generation: number,
+  ): Promise<void> {
+    // 所有 worker 共享同一队列；同步 shift 保证每个分片只被领取一次。
+    while (queue.length > 0 && generation === this.generation) {
+      await this.waitWhilePaused();
+      if (generation !== this.generation) return;
+      const record = queue.shift();
+      if (record) await this.runChunk(record, generation);
+    }
+  }
+
+  private async runChunk(
+    record: ChunkRecord<TResult>,
+    generation: number,
+  ): Promise<void> {
+    let runAttempts = 0;
+
+    while (
+      runAttempts <= this.retryCount &&
+      generation === this.generation
+    ) {
+      runAttempts += 1;
+      record.status = "uploading";
+      record.attempts += 1;
+      record.error = undefined;
+      this.emit();
+
+      const attempt = record.attempts;
+      const reportProgress = (value: number): void => {
+        if (!Number.isFinite(value)) {
+          throw new TypeError("uploadedBytes 必须是有限数");
+        }
+        // 旧代或旧尝试的迟到回调不得污染当前分片进度。
+        if (
+          generation !== this.generation ||
+          record.status !== "uploading" ||
+          record.attempts !== attempt
+        ) {
+          return;
+        }
+        const clamped = Math.min(record.size, Math.max(0, value));
+        record.uploadedBytes = Math.max(record.uploadedBytes, clamped);
+        this.emit();
+      };
+
+      try {
+        const result = await this.handler!({
+          file: this._file!,
+          chunk: this._file!.slice(record.start, record.end),
+          index: record.index,
+          partNumber: record.partNumber,
+          totalChunks: this.records.length,
+          start: record.start,
+          end: record.end,
+          size: record.size,
+          signal: this.controller!.signal,
+          reportProgress,
+        });
+
+        if (
+          generation !== this.generation ||
+          record.status !== "uploading" ||
+          record.attempts !== attempt
+        ) {
+          return;
+        }
+        record.result = result;
+        record.status = "completed";
+        record.uploadedBytes = record.size;
+        this.emit();
+        return;
+      } catch (error) {
+        if (
+          generation !== this.generation ||
+          record.attempts !== attempt
+        ) {
+          return;
+        }
+
+        record.error = error;
+        if (runAttempts <= this.retryCount) {
+          record.status = "pending";
+          record.uploadedBytes = 0;
+          this.emit();
+          await this.delayRetry();
+          continue;
+        }
+
+        record.status = "failed";
+        this.emit();
+        return;
+      }
+    }
+  }
+
+  private waitWhilePaused(): Promise<void> {
+    if (this._state !== "paused") return Promise.resolve();
+    return new Promise((resolve) => this.resumeWaiters.add(resolve));
+  }
+
+  private releaseResumeWaiters(): void {
+    const waiters = [...this.resumeWaiters];
+    this.resumeWaiters.clear();
+    waiters.forEach((resolve) => resolve());
+  }
+
+  private delayRetry(): Promise<void> {
+    if (this.retryDelay === 0) return Promise.resolve();
+    return new Promise((resolve) => setTimeout(resolve, this.retryDelay));
   }
 }
