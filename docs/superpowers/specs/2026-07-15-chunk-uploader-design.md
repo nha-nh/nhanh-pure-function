@@ -18,11 +18,13 @@
 - 文件或分片哈希。
 - HTTP 请求、URL、请求头或表单字段。
 - 后端上传会话的初始化、合并、查询或清理。
-- 秒传、服务端断点查询和浏览器持久化恢复。
+- 秒传、服务端断点查询和浏览器文件持久化。
 - 多文件队列。
 - 动态修改分片大小或并发数。
 
 调用方可以在 `upload()` 前后完成初始化和合并，并在分片处理函数内自由使用 `fetch`、`XMLHttpRequest`、Axios、自定义 SDK 或哈希算法。
+
+核心类可以接收调用方提供的已完成分片，以支持跨页面断点续传；这些记录如何保存、从何处查询以及如何验证原文件，均由调用方负责。
 
 ## 文件组织
 
@@ -89,6 +91,24 @@ export interface ChunkUploadContext {
 - `reportProgress()` 接收当前分片已上传的绝对字节数。
 - handler 成功后，即使没有报告进度，该分片也自动计为全部上传。
 - `signal` 仅在 `cancel()` 时触发；软暂停不会中止活动 handler。
+
+### 已完成分片
+
+```ts
+export interface CompletedChunk<TResult> {
+  /** 已完成分片的零基索引 */
+  index: number;
+  /** 该分片原来的上传结果，例如 ETag */
+  result: TResult;
+}
+
+export interface ChunkUploadOptions<TResult> {
+  /** 已经由服务端或其他可靠来源确认完成的分片 */
+  completedChunks?: readonly CompletedChunk<TResult>[];
+}
+```
+
+该输入只用于恢复调度状态，不代表核心类会查询服务端或持久化文件。调用方负责确认当前文件、分片大小和上传会话与这些记录匹配。
 
 ### 状态和快照
 
@@ -164,12 +184,15 @@ readonly chunks: readonly ChunkSnapshot[];
 upload(
   file: Blob | File,
   handler: ChunkUploadHandler<TResult>,
+  options?: ChunkUploadOptions<TResult>,
 ): Promise<TResult[]>;
 ```
 
 - 仅允许在 `idle` 状态调用。
 - 按 `chunkSize` 切片，并以不超过 `concurrency` 的并发数调用 handler。
 - 最终结果按分片索引排列，不受完成顺序影响。
+- `completedChunks` 中的分片直接标记为完成，不调用 handler，并计入初始进度和最终结果。
+- 如果所有分片都已完成，直接 resolve 完整结果，不调用 handler。
 - 所有分片成功后进入 `completed` 并 resolve。
 - 队列处理结束但存在失败分片时进入 `failed`，并 reject `ChunkUploadError`。
 - 空文件是有效输入：不调用 handler，直接以空结果数组完成。
@@ -211,13 +234,14 @@ reset(): void;
 ## 调度与进度
 
 1. `upload()` 创建分片描述，不提前复制整个文件内容；每片使用 `Blob.slice()`。
-2. 调度器只在 `activeChunks < concurrency` 时派发待处理分片。
-3. 单片 handler reject 后，按 `retryCount` 和 `retryDelay` 重试。
-4. 重试耗尽后把该片标记为 `failed`，同时继续调度其他待处理分片。
-5. 所有可执行分片结束后统一判断完成或失败。
-6. `uploadedBytes` 等于已完成分片字节数加活动分片已报告字节数。
-7. `progress` 为 `uploadedBytes / totalBytes * 100`；空文件完成时为 `100`。
-8. 每次重试开始时，该片的活动进度归零；已成功分片的进度不回退。
+2. 验证并应用 `completedChunks`，恢复对应结果和已完成进度。
+3. 调度器只在 `activeChunks < concurrency` 时派发剩余分片。
+4. 单片 handler reject 后，按 `retryCount` 和 `retryDelay` 重试。
+5. 重试耗尽后把该片标记为 `failed`，同时继续调度其他待处理分片。
+6. 所有可执行分片结束后统一判断完成或失败。
+7. `uploadedBytes` 等于已完成分片字节数加活动分片已报告字节数。
+8. `progress` 为 `uploadedBytes / totalBytes * 100`；空文件完成时为 `100`。
+9. 每次重试开始时，该片的活动进度归零；已成功分片的进度不回退。
 
 `reportProgress()` 的值限制在 `0` 到当前分片大小之间，并在单次尝试内保持单调不减。任务取消或分片结束后的迟到进度报告会被忽略。
 
@@ -228,6 +252,7 @@ reset(): void;
 - `chunkSize`、`concurrency` 必须是大于 `0` 的有限整数。
 - `retryCount` 必须是非负有限整数。
 - `retryDelay` 必须是非负有限数。
+- `completedChunks` 的索引必须是有效整数、没有重复且没有越界。
 - 非 `idle` 状态调用 `upload()`，返回 rejected Promise。
 - 非 `failed` 状态调用 `retryFailed()`，返回 rejected Promise。
 - 活动或暂停状态调用 `reset()`，抛出错误。
@@ -258,6 +283,22 @@ export class ChunkUploadError extends Error {
 
 这避免不同文件共享队列、进度、结果和取消信号。
 
+## 跨页面断点续传边界
+
+跨页面恢复由调用方编排：
+
+1. 恢复或查询后端上传会话。
+2. 获取服务端已确认完成的分片及对应结果。
+3. 重新取得原文件，并按业务规则验证文件身份。
+4. 使用相同的 `chunkSize` 创建上传器。
+5. 调用 `upload(file, handler, { completedChunks })`，只上传剩余分片。
+
+核心类不使用 IndexedDB、OPFS、File System Access API 或 `localStorage`，也不计算哈希。服务端或业务层是已完成分片的事实来源。
+
+## 注释要求
+
+实现中的公开类、错误类、配置字段、类型字段、只读属性和公开方法必须带有说明用途、参数、返回值及关键行为的 JSDoc。内部代码只在并发调度、状态转换、任务代次隔离和迟到回调处理等非显然逻辑处添加解释性注释，避免重复描述代码本身。
+
 ## 使用示例
 
 ```ts
@@ -274,9 +315,12 @@ const uploader = new _File_ChunkUploader<ChunkResult>({
 });
 
 try {
-  const chunkResults = await uploader.upload(file, async (context) => {
-    return uploadChunkToBackend(session, context);
-  });
+  const completedChunks = await queryCompletedChunks(session);
+  const chunkResults = await uploader.upload(
+    file,
+    async (context) => uploadChunkToBackend(session, context),
+    { completedChunks },
+  );
 
   await mergeFile(session, chunkResults);
 } catch (error) {
