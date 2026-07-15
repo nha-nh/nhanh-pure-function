@@ -326,6 +326,91 @@ export class _File_ChunkUploader<TResult = unknown> {
     );
   }
 
+  /** 暂停领取新分片和开始新的上传尝试；当前活动请求会继续执行。 */
+  pause(): void {
+    if (this._state !== "uploading") return;
+
+    this._state = "paused";
+    this.emit();
+  }
+
+  /** 恢复已经暂停的上传任务并释放等待开始上传的 worker。 */
+  resume(): void {
+    if (this._state !== "paused") return;
+
+    this._state = "uploading";
+    this.releaseResumeWaiters();
+    this.emit();
+  }
+
+  /**
+   * 取消当前上传任务并立即拒绝对应的 Promise。
+   *
+   * @param reason 传递给当前取消信号的可选原因。
+   */
+  cancel(reason?: unknown): void {
+    if (this._state !== "uploading" && this._state !== "paused") return;
+
+    const reject = this.rejectCurrent;
+    this.rejectCurrent = undefined;
+    this.generation += 1;
+    this.controller?.abort(reason);
+
+    this.records.forEach((item) => {
+      if (item.status !== "uploading") return;
+      item.status = "pending";
+      item.uploadedBytes = 0;
+    });
+
+    this._state = "cancelled";
+    this.releaseResumeWaiters();
+    this.emit();
+
+    const error = new Error("上传任务已取消");
+    error.name = "AbortError";
+    reject?.(error);
+  }
+
+  /**
+   * 重新上传上一次任务中最终失败的分片，并保留已经成功的结果。
+   *
+   * @returns 按分片索引排序的完整上传结果。
+   */
+  retryFailed(): Promise<TResult[]> {
+    if (this._state !== "failed") {
+      return Promise.reject(new Error("只有 failed 状态可以重试失败分片"));
+    }
+
+    const failed = this.records.filter((item) => item.status === "failed");
+    failed.forEach((item) => {
+      item.status = "pending";
+      item.uploadedBytes = 0;
+      item.error = undefined;
+    });
+    return this.startRun(failed);
+  }
+
+  /**
+   * 清空已经结束的上传任务并将实例恢复为初始状态。
+   *
+   * @throws 当前任务仍在上传或暂停时抛出错误。
+   */
+  reset(): void {
+    if (this._state === "uploading" || this._state === "paused") {
+      throw new Error("上传任务进行中，无法 reset");
+    }
+
+    this.generation += 1;
+    this.controller = undefined;
+    this.handler = undefined;
+    this._file = undefined;
+    this.records = [];
+    this.rejectCurrent = undefined;
+    this.resumeWaiters.clear();
+    this._state = "idle";
+    this.emit();
+  }
+
   private emit(): void {
     if (!this.onChange) return;
 
@@ -400,10 +485,10 @@ export class _File_ChunkUploader<TResult = unknown> {
     this.controller = new AbortController();
     const generation = ++this.generation;
     this._state = "uploading";
-    this.emit();
 
     return new Promise<TResult[]>((resolve, reject) => {
       this.rejectCurrent = reject;
+      this.emit();
       const workerCount = Math.min(
         this.concurrency,
         Math.max(queue.length, 1),
@@ -431,9 +516,10 @@ export class _File_ChunkUploader<TResult = unknown> {
           return;
         }
 
+        const results = this.records.map((item) => item.result as TResult);
         this._state = "completed";
         this.emit();
-        resolve(this.records.map((item) => item.result as TResult));
+        resolve(results);
       });
     });
   }
