@@ -550,13 +550,25 @@ export class _File_ChunkUploader<TResult = unknown> {
       await this.waitWhilePaused();
       if (generation !== this.generation) return;
 
+      const file = this._file!;
+      const handler = this.handler!;
+      const signal = this.controller!.signal;
+      const totalChunks = this.records.length;
       runAttempts += 1;
       record.status = "uploading";
       record.attempts += 1;
       record.error = undefined;
+      const attempt = record.attempts;
       this.emit();
 
-      const attempt = record.attempts;
+      if (
+        generation !== this.generation ||
+        record.status !== "uploading" ||
+        record.attempts !== attempt
+      ) {
+        return;
+      }
+
       const reportProgress = (value: number): void => {
         if (!Number.isFinite(value)) {
           throw new TypeError("uploadedBytes 必须是有限数");
@@ -575,16 +587,16 @@ export class _File_ChunkUploader<TResult = unknown> {
       };
 
       try {
-        const result = await this.handler!({
-          file: this._file!,
-          chunk: this._file!.slice(record.start, record.end),
+        const result = await handler({
+          file,
+          chunk: file.slice(record.start, record.end),
           index: record.index,
           partNumber: record.partNumber,
-          totalChunks: this.records.length,
+          totalChunks,
           start: record.start,
           end: record.end,
           size: record.size,
-          signal: this.controller!.signal,
+          signal,
           reportProgress,
         });
 
@@ -613,6 +625,7 @@ export class _File_ChunkUploader<TResult = unknown> {
           record.status = "pending";
           record.uploadedBytes = 0;
           this.emit();
+          if (generation !== this.generation) return;
           await this.delayRetry();
           continue;
         }
