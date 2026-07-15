@@ -461,6 +461,9 @@ export class _File_ChunkUploader<TResult = unknown> {
       runAttempts <= this.retryCount &&
       generation === this.generation
     ) {
+      await this.waitWhilePaused();
+      if (generation !== this.generation) return;
+
       runAttempts += 1;
       record.status = "uploading";
       record.attempts += 1;
