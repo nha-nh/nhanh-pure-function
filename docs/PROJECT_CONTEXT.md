@@ -1,41 +1,153 @@
-# 项目上下文与 Codex 交接说明
+# nhanh-pure-function 项目概览与开发约定
 
-> 新对话开始时，请先完整阅读本文件，再根据“当前开发状态”核对 Git 分支和工作区。
-> 快照日期：2026-07-15。
+> 新对话开始时，请先完整阅读本文件。本文只描述整个项目长期有效的信息，不记录某个具体功能、类、方法、临时分支或当前任务状态。
 
 ## 1. 项目定位
 
-- npm 包名：`nhanh-pure-function`
-- 当前版本：`4.6.3`
-- 项目目标：提供以浏览器为主要运行环境的 TypeScript 工具函数。
-- 代码风格：公开符号通常使用 `_模块_功能` 命名，例如 `_File_Select`、`_File_ChunkUploader`。
-- 根入口：`src/index.ts`，各模块通常通过自己的 `index.ts` 作为 barrel export。
-- 发布内容：只发布 `dist`。
+`nhanh-pure-function` 是一个以浏览器为主要运行环境的 TypeScript 工具库，提供动画、二进制数据转换、浏览器 API、Canvas 可视化、DOM 交互、文件操作、格式化、数学计算、类型工具、通用工具和数据验证等能力。
 
-主要源码模块：
+| 项目 | 当前值 |
+| --- | --- |
+| npm 包名 | `nhanh-pure-function` |
+| 当前版本 | `4.6.3` |
+| 许可证 | MIT |
+| 主要语言 | TypeScript |
+| 主要运行环境 | 浏览器 |
+| 源码入口 | `src/index.ts` |
+| 构建目录 | `dist` |
+| 发布内容 | `dist` |
 
-- `Animate`
-- `Blob`
-- `Browser`
-- `Canvas`
-- `Element`
-- `File`
-- `Format`
-- `Math`
-- `Types`
-- `Utility`
-- `Valid`
+项目倾向提供可直接组合的工具和浏览器能力封装。新增公共能力时，应保持通用、干净、职责单一，避免把具体业务协议或过早抽象放入核心库。
 
-## 2. 技术栈与构建
+## 2. 目录结构
+
+```text
+nhanh-pure-function/
+├─ src/                 TypeScript 源码
+│  ├─ Animate/          动画与数值过渡
+│  ├─ Blob/             二进制数据与图像转换
+│  ├─ Browser/          浏览器 API 封装
+│  ├─ Canvas/           Canvas 坐标轴与时间轴
+│  ├─ Element/          DOM 交互
+│  ├─ File/             文件读取、选择和下载
+│  ├─ Format/           数据与字符串格式化
+│  ├─ Math/             几何、坐标和 GIS 计算
+│  ├─ Types/            TypeScript 工具类型
+│  ├─ Utility/          通用工具函数
+│  ├─ Valid/            数据验证与几何判断
+│  ├─ Constant.ts       公共常量
+│  ├─ index.less        库级样式
+│  └─ index.ts          npm 根入口
+├─ test/                已有 Jest 测试
+├─ docs/                项目文档
+├─ dist/                构建产物，不应手工编辑
+├─ README.md            用户文档与模块说明
+├─ package.json         包信息、脚本和发布入口
+├─ tsconfig.json        TypeScript 配置
+├─ vite.config.mts      Vite 库构建配置
+├─ jest.config.ts       已有 Jest 配置
+└─ babel.config.json    Babel 配置
+```
+
+`node_modules`、`dist` 和 `coverage` 已被 Git 忽略。`.env` 可能包含环境信息，检查项目时不要输出或提交其中的敏感内容。
+
+## 3. 源码模块
+
+| 模块 | 主要职责 | 结构特点 |
+| --- | --- | --- |
+| `Animate` | 动画调度、振荡器、数值过渡和贝塞尔缓动 | 通过模块 `index.ts` 导出 |
+| `Blob` | Base64、Data URL、ArrayBuffer、Uint8Array、File 与图像 URL 转换 | 面向浏览器二进制数据 |
+| `Browser` | FPS、剪贴板、打印区域、标签页通信、窗口、声音和 WebSocket | 包含 `modules/` 子模块 |
+| `Canvas.Axis` | 坐标轴、图层、覆盖物、几何图形、交互创建和视图适配 | 项目中规模最大的子系统之一 |
+| `Canvas.TimeAxis` | 时间轴初始化、拖拽、时间提示、曲线和渐变填充 | 从根入口单独导出 |
+| `Element` | 滚动结束、外部点击、拖放和全屏 | 直接操作 DOM 与事件 |
+| `File` | 文件读取、文件选择、下载、进度和中止 | 使用 fetch、XHR、Blob 和 DOM API |
+| `Format` | 百分比、千分位、单位、URL 文件名、时间戳和字符串格式化 | 纯数据转换为主 |
+| `Math` | 经纬度与平面坐标转换、点线距离和圆弧计算 | 服务于 GIS 和可视化场景 |
+| `Types` | 必填、可选、深度可选和可变等类型工具 | 只包含 TypeScript 类型 |
+| `Utility` | 空闲调度、条件等待、对象合并、UUID、防抖、颜色、快捷键和撤销重做 | 通用能力集合，包含子模块 |
+| `Valid` | 数字数组、误差范围、点在多边形、直线与矩形和数据类型判断 | 数据结构与几何验证 |
+| `Constant` | 扩展名、MIME、单位、纸张尺寸和窗口目标等常量 | 位于 `src/Constant.ts` |
+| `_Tip` | 注册提示处理器，并根据 Promise 结果执行链式提示 | 直接定义在 `src/index.ts` |
+
+README 是公开模块和用法的主要说明；源码是最终事实来源。README 与实现不一致时，应先核对源码和声明输出，再决定更新代码还是文档。
+
+## 4. 导出和命名方式
+
+根入口 `src/index.ts` 通过 barrel export 暴露主要模块：
+
+```ts
+export * from "./Constant";
+export * from "./Animate";
+export * from "./Blob";
+export * from "./Browser";
+export * from "./Canvas/Axis";
+export * from "./Canvas/TimeAxis";
+export * from "./Element";
+export * from "./File";
+export * from "./Format";
+export * from "./Math";
+export * from "./Types";
+export * from "./Utility";
+export * from "./Valid";
+```
+
+公共符号通常采用 `_模块_功能` 命名，例如 `_Animate_Schedule`、`_Browser_CopyToClipboard`、`_File_Select`、`_Format_Percentage`、`_Math_LngLatToPlane`、`_Utility_Debounce` 和 `_Valid_DataType`。
+
+新增能力时优先遵循所在模块的既有命名、文件组织和导出方式，不要仅为了统一外观而大范围重命名历史 API。模块代码较多时可以放在独立文件或 `modules/` 下，再由模块 `index.ts` 导出。
+
+## 5. 技术栈与 TypeScript 配置
+
+主要工具：
 
 - TypeScript `5.7`
 - Vite `6`
-- `vite-plugin-dts` 生成声明文件
-- 构建目标：ESM、CJS 和 TypeScript 声明
-- `tsconfig.json` 使用 `moduleResolution: "bundler"`
-- `tsconfig.json` 开启 `strict`、`declaration`，目标为 `ESNext`
+- `vite-plugin-dts`
+- `vite-plugin-checker`
+- `vite-tsconfig-paths`
+- `vite-plugin-css-injected-by-js`
+- Less
+- Jest、ts-jest 和 babel-jest（已有测试基础设施）
+
+`tsconfig.json` 的关键设置是 `target: "ESNext"`、`module: "ESNext"`、`declaration: true`、`strict: true` 和 `moduleResolution: "bundler"`。
+
+`moduleResolution: "bundler"` 与当前 Vite 库构建方式匹配，也避免继续使用已弃用的旧 Node 模块解析模式。不要为了消除弃用提示改回 `node` 或 `node10`，也不需要用 `ignoreDeprecations` 掩盖已经迁移完成的问题。
+
+项目启用了严格类型检查。新增源码应尽量使用明确类型、泛型和原生平台类型，不应通过大范围 `any`、类型断言或关闭检查来绕过错误。
+
+## 6. 构建与发布
+
+Vite 使用库模式，以 `src/index.ts` 为入口，生成：
+
+- `dist/index.es.js`
+- `dist/index.cjs.js`
+- `dist/index.d.ts`
+
+`package.json` 分别通过 `main`、`module` 和 `types` 指向这些入口，并且只发布 `dist`。
+
+CSS 通过 `vite-plugin-css-injected-by-js` 注入构建产物。声明文件由 `vite-plugin-dts` 生成，并保留模块化结构。检查声明导出时应沿 `export *` 链路核对，不要只在根声明文件中搜索符号文本。
 
 常用命令：
+
+```powershell
+npm install
+npm run watch
+npm run build
+npm run build:dev
+```
+
+`dist` 是生成目录。不要直接修改其中的 JavaScript 或声明文件；需要修正输出时应修改 `src` 或构建配置后重新构建。
+
+## 7. 验证规则
+
+项目已有测试文件和 Jest 配置，但对 Codex 有以下明确约束：
+
+- 除非用户明确要求，或者 Codex 先提出建议并获得用户明确同意，否则不得安装、添加、运行或调用任何测试框架。
+- 未经同意，不得创建测试文件。
+- 不得擅自删除已有测试、测试配置或测试依赖。
+- 默认使用类型检查、编译、构建、静态检查和人工检查验证改动。
+
+默认验证命令：
 
 ```powershell
 .\node_modules\.bin\tsc.cmd --noEmit
@@ -44,207 +156,92 @@ git diff --check
 git status --short
 ```
 
-`npm run build` 应生成：
+根据改动范围，还应检查：
 
-- `dist/index.es.js`
-- `dist/index.cjs.js`
-- `dist/index.d.ts`
+- 新公共符号是否沿模块入口和根入口正确导出。
+- `dist` 中 ESM、CJS 和声明是否生成成功。
+- 声明文件中的导出链是否完整。
+- README 是否需要同步更新。
+- 是否意外修改了依赖、锁文件、测试或无关模块。
 
-声明文件保持模块化结构，并不会把所有符号文本内联到根声明：
+只有用户授权后才能运行 `npm test`。
 
-```text
-dist/index.d.ts
-  -> export * from './File'
-dist/File/index.d.ts
-  -> export * from './chunkUploader'
-dist/File/chunkUploader.d.ts
-  -> 具体公开类型和类
+## 8. 代码和 API 约定
+
+### 公共 API
+
+- 公共函数、类、类型、配置字段、属性和方法应写清晰 JSDoc。
+- 公开命名优先遵循 `_模块_功能` 约定和所在模块的历史风格。
+- 公共能力应通用、干净、可组合，避免绑定具体业务后端或页面流程。
+- 大型实现应拆到独立文件，通过模块入口导出，不要继续膨胀已有 `index.ts`。
+- 新增根级导出前先判断它是否属于已有模块；通常应先从模块 `index.ts` 导出。
+
+### 设计边界
+
+- 拒绝没有现实需求的扩展点、状态、配置和抽象层。
+- 不替调用方实现明显属于业务协议的逻辑。
+- 对维持内部不变量所必需的输入和状态进行运行时校验。
+- 对常见错误给出明确错误；不需要为完全无意义的调用构建复杂恢复机制。
+- 修改已有 API 时考虑向后兼容，不随意改变已发布函数的参数、返回值和命名。
+
+### 浏览器环境
+
+许多模块依赖 DOM、Canvas、File、Blob、URL、XMLHttpRequest、BroadcastChannel、Clipboard、WebSocket 或 `requestAnimationFrame`。设计和类型检查时要明确浏览器环境，不要无意中引入只在 Node.js 中存在的运行时 API 或类型。
+
+例如计时器类型优先使用平台无关的 `ReturnType<typeof setTimeout>`，而不是在浏览器工具代码中强依赖 `NodeJS.Timeout`。
+
+## 9. 文件编码与编辑注意事项
+
+项目中文内容使用 UTF-8。Windows PowerShell 的默认读取方式可能把部分中文显示成乱码，但终端乱码不等于文件已损坏。
+
+建议使用：
+
+```powershell
+Get-Content -Encoding UTF8 README.md
 ```
 
-不要因为根 `dist/index.d.ts` 没有直接出现某个符号名称，就误判为未导出。
+或使用 Node.js、编辑器等明确支持 UTF-8 的工具读取。不要仅凭一次乱码输出就批量重写历史文件。
 
-## 3. 必须遵守的项目规则
+编辑时还应遵守：
 
-### 测试规则
+- 使用精确文件路径和最小修改范围。
+- 保留用户已有或无关的工作区改动。
+- 不使用 `git reset --hard`、`git checkout --` 等破坏性方式清理工作区。
+- 提交前运行 `git diff --check`。
+- 不把生成目录、覆盖率目录、临时文件或凭据加入 Git。
 
-- 除非用户明确要求，或者 Codex 先提出建议并获得用户明确同意，否则不得安装、添加、运行或调用任何测试框架。
-- 未经同意，不得创建测试文件。
-- 项目已有 Jest 和 `test/`，但这不代表可以自行运行 `npm test` 或 Jest。
-- 默认验证方式是类型检查、编译、构建、声明检查、静态检查和人工检查。
-- 不得擅自删除已有测试或测试依赖。
+## 10. 新对话的推荐了解顺序
 
-### 实现偏好
+新对话不要依赖旧聊天记忆，应按以下顺序建立上下文：
 
-- 所有公共类都应保持通用、干净，拒绝过度设计。
-- 只有已经形成广泛共识、且确实属于核心职责的能力才进入通用类。
-- 公共类、配置、类型字段、属性和方法必须写清晰 JSDoc。
-- 代码较多时可以单独建文件，不必把所有功能堆进模块 `index.ts`。
-- 不替用户隐藏错误调用；只校验维持内部不变量所必需的输入和状态。
-- 不擅自修改无关代码、依赖、构建配置或用户已有改动。
+1. 完整阅读本文件。
+2. 阅读 `README.md`，了解面向用户的模块和示例。
+3. 阅读 `package.json`、`tsconfig.json` 和 `vite.config.mts`，确认当前版本、构建和类型配置。
+4. 阅读 `src/index.ts`，确认真实根导出。
+5. 运行 `git status -sb` 和 `git log -8 --oneline`，了解当前分支和改动；不要把这些临时状态写回本项目概览。
+6. 根据用户任务进入对应模块，先读模块 `index.ts` 和直接依赖，不要无目的遍历全部源码。
+7. 修改前确认需求边界、公共 API、兼容性和验证方式。
+8. 修改后按第 7 节执行允许的验证，并清楚报告没有运行哪些检查。
 
-### 文件编码注意事项
+## 11. 文档维护原则
 
-部分旧文件在 Windows PowerShell 的 `Get-Content` 输出中可能显示为乱码，但文件实际内容未必损坏。例如 Node.js 能正确读取 `package.json` 的中文描述。不要仅凭终端显示就批量重写旧文件；编辑前先使用 UTF-8 感知方式确认实际编码。
+本文件用于长期项目介绍，不用于记录某次开发任务的进度。
 
-## 4. 分片上传功能的已确认设计
+适合写入本文件的信息：
 
-设计文档：
+- 项目定位和模块职责
+- 长期有效的目录与导出结构
+- 技术栈、构建和发布方式
+- 公共代码约定
+- 测试与验证规则
+- 新对话的通用了解顺序
 
-- `docs/superpowers/specs/2026-07-15-chunk-uploader-design.md`
+不应写入本文件的信息：
 
-实施计划：
+- 某一个类或方法的详细设计
+- 当前功能的实现进度
+- 临时分支、worktree、提交 SHA 或审查结果
+- 尚未确认的方案和待办事项
+- 会随着单次任务结束而失效的上下文
 
-- `docs/superpowers/plans/2026-07-15-chunk-uploader.md`
-
-目标类：
-
-```ts
-new _File_ChunkUploader<TResult>({
-  chunkSize,
-  concurrency,
-  retryCount,
-  retryDelay,
-  onChange,
-});
-```
-
-核心职责：
-
-- 文件切片
-- 固定并发 worker 调度
-- 单片进度和整体快照
-- 软暂停与恢复
-- 取消和 `AbortSignal`
-- 单片自动重试
-- 上传完其他分片后汇总失败
-- `retryFailed()` 只重试失败片
-- 调用方提供 `completedChunks` 后跳过已上传片
-- 返回按分片索引排序的完整结果
-
-明确不属于核心类的职责：
-
-- HTTP 请求协议
-- 文件哈希，包括 `crypto.subtle.digest`
-- 服务端上传会话初始化、查询、合并或终止
-- IndexedDB、OPFS、文件句柄等浏览器持久化
-- 多文件上传队列
-- 动态修改分片大小或并发数
-
-这些差异由调用方提供的 handler 和外部业务逻辑适配。文件哈希也由调用方自行实现。
-
-### 关键行为
-
-- 默认 `concurrency = 3`。
-- 默认 `retryCount = 0`，因为核心类不知道后端接口是否幂等。
-- 默认 `retryDelay = 0`。
-- 单片最终失败不会立即终止其他分片；队列排空后整体进入 `failed`。
-- 用户通过 `retryFailed()` 决定是否重试失败片。
-- `pause()` 是软暂停：不终止正在执行的 handler，只阻止新尝试开始。
-- `cancel()` 才触发 abort，并立即拒绝当前上传 Promise。
-- 同一实例同时只允许一个上传任务；新文件必须先 `reset()`。
-- 多文件并行使用多个实例。
-- `completedChunks` 由调用方从服务端或自己的持久化层获得；核心类不负责保存它。
-- 恢复索引必须先整批验证整数、唯一和范围，再修改内部记录，避免半更新。
-- 空文件是合法输入，应完成并返回空结果。
-
-### 主要公开方法
-
-- `upload(file, handler, options?)`
-- `pause()`
-- `resume()`
-- `cancel(reason?)`
-- `retryFailed()`
-- `reset()`
-
-上传 handler 收到的上下文包含文件、分片、索引、分片编号、字节范围、总片数、`AbortSignal` 和 `reportProgress()`。
-
-## 5. 当前 Git 与工作区状态
-
-### 主工作区
-
-- 路径：`C:\Users\Administrator\Desktop\nhanh-pure-function`
-- 原主分支快照：`main` at `e2ee5e1`
-- `main` 相对 `origin/main` 领先 3 个已确认文档提交：
-  - `bd11e2c docs: 设计分片上传类`
-  - `1e692b0 docs: 补充分片断点续传设计`
-  - `e2ee5e1 docs: add chunk uploader implementation plan`
-- 本交接文档从该快照创建独立分支 `codex/project-context-handoff`。
-
-### 分片上传功能 worktree
-
-- 路径：`C:\Users\Administrator\Desktop\nhanh-pure-function\.worktrees\chunk-uploader`
-- 分支：`codex/chunk-uploader`
-- 当前提交：`05cc9af`
-- 当前工作树：干净
-- `.worktrees/` 已加入 `.gitignore`。
-- worktree 中的 `node_modules` 是指向主工作区 `node_modules` 的本地 junction，不进入 Git。原因是 `tsconfig.json` 的相对 `typeRoots` 在 worktree 中否则找不到依赖类型。
-
-功能分支提交：
-
-```text
-20b6ad8 feat(file): add chunk uploader contracts
-2e7213f feat(file): implement chunk upload scheduling
-57d15be fix(file): gate chunk retries while paused
-ebdf5ac feat(file): add chunk upload controls
-b826918 fix(file): guard chunk upload reentrancy
-05cc9af docs(file): document chunk uploader
-```
-
-功能分支修改范围：
-
-- `src/File/chunkUploader.ts`
-- `src/File/index.ts`
-- `README.md`
-
-## 6. 当前功能完成度与未决问题
-
-四个实施任务都已完成，并分别经过实现代理自查、任务级规格审查和代码质量审查。最近一次控制器验证结果：
-
-- `tsc --noEmit` 通过
-- `npm run build` 通过
-- ESM、CJS、声明文件生成成功
-- 声明导出链正确
-- `git diff --check` 通过
-- 未创建测试文件，未运行测试框架
-
-但是整分支终审结论为 `With fixes`，功能分支当前不应合并。终审发现 3 个 Important：
-
-1. **失败片进度未归零**
-   最终失败片可能保留最后一次尝试上报的 `uploadedBytes`。整体 getter 又汇总所有记录，因此 failed 状态可能显示虚高甚至 100% 的进度。设计定义只应统计 completed 和 active 分片。建议最终标记 `failed` 前把该片进度归零。
-
-2. **软暂停存在同步重入窗口**
-   waiter 被 `resume()` 释放后，`onChange` 可以同步再次调用 `pause()`；旧 continuation 仍可能启动 handler。`uploading` 通知中的同步 pause 也有同类风险。建议让暂停等待循环重检状态，并在真正调用 handler 前重新建立暂停边界，同时保留 generation/attempt 检查。
-
-3. **迟到非法进度的校验顺序错误**
-   `reportProgress()` 目前先验证 `NaN/Infinity`，再判断 generation/attempt 是否过期。已取消或旧尝试的迟到回调因此可能抛异常，而不是被完全忽略。建议先判断回调是否仍属于当前活动尝试，仅对有效回调校验参数。
-
-这三项都体现了设计语义与实施计划细节之间的冲突。继续修改前，应请用户确认“以设计语义为准”并修复三项 Important。推荐这样处理。
-
-终审还记录了一个非阻塞 Minor：`retryDelay` 定时器不可取消，长延迟任务 cancel/reset 后可能暂时保留旧任务引用，直到定时器到期。generation 已阻止状态污染，因此它是资源生命周期优化，不是正确性缺陷。按照“通用、干净、避免过度设计”的偏好，默认先不处理，除非用户明确要求。
-
-## 7. 新对话的推荐接手步骤
-
-1. 阅读本文件、分片上传设计和实施计划。
-2. 运行：
-
-   ```powershell
-   git worktree list
-   git -C .worktrees/chunk-uploader status -sb
-   git -C .worktrees/chunk-uploader log --oneline -8
-   ```
-
-3. 向用户确认是否允许“设计语义优先”，修复上述 3 个 Important；不要默认处理 retry timer Minor。
-4. 在 `codex/chunk-uploader` worktree 中一次性完成修复。
-5. 不创建或运行测试；使用类型检查、完整构建、声明检查、`git diff --check` 和静态时序复核。
-6. 再做一次整分支只读审查。
-7. 只有终审无 Critical/Important 后，才进入合并、提交或推送功能分支的步骤。
-
-## 8. 交接时不要做的事
-
-- 不要在 `main` 上直接继续实现分片上传。
-- 不要把文档分支和功能 worktree 当作同一个分支。
-- 不要删除或重建用户已有 worktree。
-- 不要用 `git reset --hard`、`git checkout --` 等破坏性命令清理状态。
-- 不要为了类型声明文本匹配去修改 Vite/dts 构建配置。
-- 不要把 HTTP、哈希、合并或持久化塞进 `_File_ChunkUploader`。
-- 不要未经用户同意创建测试文件或运行 Jest。
+具体功能的设计、实施计划和任务交接应放在独立文档中，避免让项目概览快速过期。
