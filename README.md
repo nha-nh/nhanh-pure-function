@@ -179,12 +179,27 @@ DOM 元素交互和事件处理。
 | `_File_Read` | 读取文件内容（基于 fetch） |
 | `_File_Select` | 文件选择对话框（支持 accept 过滤和多选） |
 | `_File_Download` | 下载文件管理器（支持进度监控、超时、中止） |
+| `_File_ChunkUploader` | 通用分片上传调度器（并发、进度、暂停、取消、失败重试） |
 
 **特性**：
 - 文件类型过滤
 - 单选/多选模式
 - 下载进度跟踪
 - 自动/手动下载模式
+- 支持调用方提供已完成分片，只上传剩余部分
+
+**分片上传示例**：
+```typescript
+const uploader = new _File_ChunkUploader<PartResult>({
+  chunkSize: 5 * 1024 * 1024,
+  concurrency: 3,
+  onChange: ({ progress }) => console.log(progress),
+});
+const results = await uploader.upload(file, uploadPart, { completedChunks });
+await mergeUpload(results);
+```
+
+上传任务的初始化、HTTP 请求、哈希计算、分片合并及 `completedChunks` 的来源均由调用方负责。
 
 ---
 

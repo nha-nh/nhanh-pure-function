@@ -1,5 +1,7 @@
 import { _Format_HrefName } from "../Format";
 
+export * from "./modules";
+
 /**
  * 读取文件
  * @param src 文件地址
