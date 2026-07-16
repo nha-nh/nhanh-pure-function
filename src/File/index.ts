@@ -1,6 +1,6 @@
 import { _Format_HrefName } from "../Format";
 
-export * from "./chunkUploader";
+export * from "./modules";
 
 /**
  * 读取文件

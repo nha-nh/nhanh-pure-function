@@ -28,11 +28,12 @@
 
 ## 文件组织
 
-- 新增 `src/File/chunkUploader.ts`：类、公开类型和错误类型。
+- 新增 `src/File/modules/chunkUploader.ts`：类、公开类型和错误类型。
+- 新增 `src/File/modules/index.ts`：统一导出 File 子模块。
 - 修改 `src/File/index.ts`：导出分片上传能力。
 - 修改 `README.md`：添加简洁的使用说明。
 
-不再拆分额外的内部目录或类型文件。
+除统一的 `modules` 目录外，不再拆分额外的内部目录或类型文件。
 
 ## 公开 API
 

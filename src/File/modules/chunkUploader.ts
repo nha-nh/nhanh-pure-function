@@ -1,4 +1,4 @@
-/** 分片上传器的整体生命周期状态。 */
+/** 分片上传任务的整体生命周期状态。 */
 export type ChunkUploaderState =
   | "idle"
   | "uploading"

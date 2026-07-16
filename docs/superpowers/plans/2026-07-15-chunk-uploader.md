@@ -4,7 +4,7 @@
 
 **Goal:** 在 `File` 模块中新增协议无关的 `_File_ChunkUploader`，支持切片、并发、进度、软暂停、取消、失败重试和调用方提供的已完成分片恢复。
 
-**Architecture:** 全部公开类型与实现集中在 `src/File/chunkUploader.ts`。类只调度调用方提供的 handler；`src/File/index.ts` 负责导出，README 说明用法，不引入后端协议或持久化职责。
+**Architecture:** 全部公开类型与实现集中在 `src/File/modules/chunkUploader.ts`，并通过 `src/File/modules/index.ts` 汇总导出。类只调度调用方提供的 handler；`src/File/index.ts` 负责导出 modules，README 说明用法，不引入后端协议或持久化职责。
 
 **Tech Stack:** TypeScript 5.7、浏览器 `Blob`/`File`/`AbortController`、Vite 6。
 
@@ -22,7 +22,8 @@
 
 ## File Map
 
-- Create: `src/File/chunkUploader.ts` — 公开契约、状态、错误和调度器。
+- Create: `src/File/modules/chunkUploader.ts` — 公开契约、状态、错误和调度器。
+- Create: `src/File/modules/index.ts` — File 子模块统一导出入口。
 - Modify: `src/File/index.ts:1` — 导出新能力。
 - Modify: `README.md:173` — File 模块说明和最小示例。
 - Reference: `docs/superpowers/specs/2026-07-15-chunk-uploader-design.md`。
@@ -32,7 +33,7 @@
 ### Task 1: 建立类型契约、校验和状态快照
 
 **Files:**
-- Create: `src/File/chunkUploader.ts`
+- Create: `src/File/modules/chunkUploader.ts`
 
 **Interfaces:**
 - Consumes: 原生 `Blob | File`、`AbortSignal`。
@@ -201,7 +202,7 @@ Run: `.\node_modules\.bin\tsc.cmd --noEmit`
 Expected: exit code `0`。
 
 ```powershell
-git add -- src/File/chunkUploader.ts
+git add -- src/File/modules/chunkUploader.ts
 git commit -m "feat(file): add chunk uploader contracts"
 ```
 
@@ -210,7 +211,7 @@ git commit -m "feat(file): add chunk uploader contracts"
 ### Task 2: 实现上传调度、进度和失败处理
 
 **Files:**
-- Modify: `src/File/chunkUploader.ts`
+- Modify: `src/File/modules/chunkUploader.ts`
 
 **Interfaces:**
 - Consumes: Task 1 的记录、getter、切片和恢复方法。
@@ -335,7 +336,7 @@ Expected: exit code `0`。
 - [ ] **Step 6: 提交核心调度**
 
 ```powershell
-git add -- src/File/chunkUploader.ts
+git add -- src/File/modules/chunkUploader.ts
 git commit -m "feat(file): implement chunk upload scheduling"
 ```
 
@@ -344,7 +345,7 @@ git commit -m "feat(file): implement chunk upload scheduling"
 ### Task 3: 实现暂停控制、取消、失败重试和复用边界
 
 **Files:**
-- Modify: `src/File/chunkUploader.ts`
+- Modify: `src/File/modules/chunkUploader.ts`
 
 **Interfaces:**
 - Consumes: Task 2 的 `startRun()`、generation、`waitWhilePaused()` 和 `releaseResumeWaiters()`。
@@ -399,7 +400,7 @@ Expected: exit code `0`。
 - [ ] **Step 6: 提交控制行为**
 
 ```powershell
-git add -- src/File/chunkUploader.ts
+git add -- src/File/modules/chunkUploader.ts
 git commit -m "feat(file): add chunk upload controls"
 ```
 
@@ -408,6 +409,7 @@ git commit -m "feat(file): add chunk upload controls"
 ### Task 4: 导出、文档和完整验证
 
 **Files:**
+- Create: `src/File/modules/index.ts`
 - Modify: `src/File/index.ts:1`
 - Modify: `README.md:173`
 
@@ -417,10 +419,16 @@ git commit -m "feat(file): add chunk upload controls"
 
 - [ ] **Step 1: 在 File 模块导出**
 
-在 `src/File/index.ts` 的 import 后添加：
+创建 `src/File/modules/index.ts`：
 
 ```ts
 export * from "./chunkUploader";
+```
+
+在 `src/File/index.ts` 的 import 后添加：
+
+```ts
+export * from "./modules";
 ```
 
 根入口已有 `export * from "./File";`，不修改 `src/index.ts`。
@@ -469,14 +477,14 @@ Expected: exit code `0`，无空白错误。
 
 - [ ] **Step 5: 最终范围核对**
 
-Run: `git diff -- src/File/chunkUploader.ts src/File/index.ts README.md`
+Run: `git diff -- src/File/modules/chunkUploader.ts src/File/modules/index.ts src/File/index.ts README.md`
 
 确认没有测试文件、测试命令、新依赖、HTTP、哈希、IndexedDB、OPFS 或文件句柄逻辑；全部公开成员有 JSDoc。
 
 - [ ] **Step 6: 提交导出与文档**
 
 ```powershell
-git add -- src/File/chunkUploader.ts src/File/index.ts README.md
+git add -- src/File/modules/chunkUploader.ts src/File/modules/index.ts src/File/index.ts README.md
 git commit -m "docs(file): document chunk uploader"
 ```
 
