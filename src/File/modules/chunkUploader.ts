@@ -131,7 +131,10 @@ export interface ChunkUploaderSnapshot {
   readonly chunks: readonly ChunkSnapshot[];
 }
 
+/** 将类型的只读属性转换为内部可变属性。 */
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
+
+/** 分片调度过程中使用的可变记录及其上传结果。 */
 type ChunkRecord<TResult> = Mutable<ChunkSnapshot> & { result?: TResult };
 
 /** 表示一个或多个分片最终上传失败的错误。 */
@@ -159,6 +162,12 @@ export class ChunkUploadError extends Error {
   }
 }
 
+/**
+ * 断言配置值为大于零的有限整数。
+ *
+ * @param value 需要校验的配置值。
+ * @param name 用于错误信息的配置名称。
+ */
 function assertPositiveInteger(value: number, name: string): void {
   if (!Number.isFinite(value) || !Number.isInteger(value)) {
     throw new TypeError(`${name} 必须是有限整数`);
@@ -168,6 +177,12 @@ function assertPositiveInteger(value: number, name: string): void {
   }
 }
 
+/**
+ * 断言配置值为非负有限整数。
+ *
+ * @param value 需要校验的配置值。
+ * @param name 用于错误信息的配置名称。
+ */
 function assertNonNegativeInteger(value: number, name: string): void {
   if (!Number.isFinite(value) || !Number.isInteger(value)) {
     throw new TypeError(`${name} 必须是有限整数`);
@@ -177,6 +192,12 @@ function assertNonNegativeInteger(value: number, name: string): void {
   }
 }
 
+/**
+ * 断言配置值为非负有限数值。
+ *
+ * @param value 需要校验的配置值。
+ * @param name 用于错误信息的配置名称。
+ */
 function assertNonNegativeNumber(value: number, name: string): void {
   if (!Number.isFinite(value)) {
     throw new TypeError(`${name} 必须是有限数值`);
@@ -204,14 +225,31 @@ export class _File_ChunkUploader<TResult = unknown> {
   /** 两次重试之间的等待毫秒数。 */
   readonly retryDelay: number;
 
+  /** 上传状态发生变化时调用的外部监听函数。 */
   private readonly onChange?: (snapshot: ChunkUploaderSnapshot) => void;
+
+  /** 上传器当前所处的生命周期状态。 */
   private _state: ChunkUploaderState = "idle";
+
+  /** 当前上传任务使用的原始文件或二进制对象。 */
   private _file?: Blob | File;
+
+  /** 当前任务中所有分片的内部可变记录。 */
   private records: ChunkRecord<TResult>[] = [];
+
+  /** 当前任务用于上传单个分片的处理函数。 */
   private handler?: ChunkUploadHandler<TResult>;
+
+  /** 当前任务用于传播取消操作的控制器。 */
   private controller?: AbortController;
+
+  /** 用于隔离不同任务及迟到异步回调的任务代次。 */
   private generation = 0;
+
+  /** 当前上传 Promise 的拒绝函数，用于在取消时立即结束任务。 */
   private rejectCurrent?: (reason?: unknown) => void;
+
+  /** 暂停期间等待恢复信号的 worker 唤醒函数集合。 */
   private readonly resumeWaiters = new Set<() => void>();
 
   /**
@@ -411,6 +449,7 @@ export class _File_ChunkUploader<TResult = unknown> {
     this.emit();
   }
 
+  /** 生成当前状态快照并通知外部监听函数。 */
   private emit(): void {
     if (!this.onChange) return;
 
@@ -436,6 +475,12 @@ export class _File_ChunkUploader<TResult = unknown> {
     }
   }
 
+  /**
+   * 根据文件大小和分片大小创建初始分片记录。
+   *
+   * @param file 需要划分为分片的原始文件或二进制对象。
+   * @returns 按索引排列的初始分片记录。
+   */
   private createRecords(file: Blob | File): ChunkRecord<TResult>[] {
     const totalChunks = Math.ceil(file.size / this.chunkSize);
     return Array.from({ length: totalChunks }, (_, index) => {
@@ -454,6 +499,13 @@ export class _File_ChunkUploader<TResult = unknown> {
     });
   }
 
+  /**
+   * 校验并应用调用方提供的已完成分片及其结果。
+   *
+   * @param records 当前任务的全部分片记录。
+   * @param completed 调用方确认已经上传完成的分片。
+   * @throws 已完成分片索引不是整数、越界或重复时抛出错误。
+   */
   private applyCompleted(
     records: ChunkRecord<TResult>[],
     completed: readonly CompletedChunk<TResult>[],
@@ -481,6 +533,12 @@ export class _File_ChunkUploader<TResult = unknown> {
     }
   }
 
+  /**
+   * 为待上传队列创建新任务代次并启动固定数量的 worker。
+   *
+   * @param queue 当前任务中等待上传的分片队列。
+   * @returns 按分片索引排列的完整上传结果。
+   */
   private startRun(queue: ChunkRecord<TResult>[]): Promise<TResult[]> {
     this.controller = new AbortController();
     const generation = ++this.generation;
@@ -524,6 +582,12 @@ export class _File_ChunkUploader<TResult = unknown> {
     });
   }
 
+  /**
+   * 持续从共享队列领取分片，直至队列为空或任务代次失效。
+   *
+   * @param queue 所有 worker 共享的待上传分片队列。
+   * @param generation 当前 worker 所属的任务代次。
+   */
   private async runWorker(
     queue: ChunkRecord<TResult>[],
     generation: number,
@@ -537,6 +601,12 @@ export class _File_ChunkUploader<TResult = unknown> {
     }
   }
 
+  /**
+   * 执行单个分片的上传、进度更新及失败重试流程。
+   *
+   * @param record 当前需要上传的分片记录。
+   * @param generation 当前上传流程所属的任务代次。
+   */
   private async runChunk(
     record: ChunkRecord<TResult>,
     generation: number,
@@ -637,17 +707,28 @@ export class _File_ChunkUploader<TResult = unknown> {
     }
   }
 
+  /**
+   * 在上传器暂停时等待恢复信号，未暂停时立即完成。
+   *
+   * @returns 恢复上传后完成的 Promise。
+   */
   private waitWhilePaused(): Promise<void> {
     if (this._state !== "paused") return Promise.resolve();
     return new Promise((resolve) => this.resumeWaiters.add(resolve));
   }
 
+  /** 释放并清空所有等待恢复信号的 worker。 */
   private releaseResumeWaiters(): void {
     const waiters = [...this.resumeWaiters];
     this.resumeWaiters.clear();
     waiters.forEach((resolve) => resolve());
   }
 
+  /**
+   * 按配置的重试间隔延迟下一次上传尝试。
+   *
+   * @returns 重试等待结束后完成的 Promise。
+   */
   private delayRetry(): Promise<void> {
     if (this.retryDelay === 0) return Promise.resolve();
     return new Promise((resolve) => setTimeout(resolve, this.retryDelay));
